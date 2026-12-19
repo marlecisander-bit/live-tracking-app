@@ -5,7 +5,7 @@
   "baselineManifestSha256": "92c40e3a52cca08912e6b5da43a6ea4181e6b1a244d37174d4a42a88c4814891",
   "localOverrides": {
     "js/shared/gps-source.js": "302fa4013362dcb056577b7cf3c76d394f328abebb7700bc595812ffcbee31c4",
-    "live-map.html": "187f2c2c84d31cc6874da5f592deae8235035aa08c8034c9ca7d9c74c88bb062",
+    "live-map.html": "62148185c987adf3edd514070cb15075b93c365429b6ff80a55ed7bd6d13c233",
     "js/live-map/public-presentation.js": "a355b8fb6c5c5a79d8754d4b507925216c59ac3c78077472edb57148a01eecff",
     "css/live-map/final-tourist.css": "db43e260aebebd87ce7b6b8f836faa0c1454887ab56456db1af3c0c570a48b85",
     "js/live-map/calculate-arrivals.js": "2131d928f11cd4ad17a80c082915b17b3515f4e9e9c99e539c087faa30d1f017",
