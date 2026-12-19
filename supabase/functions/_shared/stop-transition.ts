@@ -26,7 +26,7 @@ function projection(point:number[], line:number[][], start=0, end=Infinity) {
   }
   return {...best,length};
 }
-function routeModel(features:any[], stops:any[]) {
+function routeModel(features:any[], stops:any[], terminal:boolean) {
   const routes=features.filter(f=>f.properties?.active!==false&&f.properties?.objectType==='route'&&f.geometry?.type==='LineString');
   if(routes.length!==1)return null;
   const route=routes[0];
@@ -40,6 +40,7 @@ function routeModel(features:any[], stops:any[]) {
     offsets.push(p.along);
   }
   // Geometry must actually return to the origin; do not fabricate a closing road.
+  if(terminal)return {line,offsets};
   if(distanceMeters(line[line.length-1],stops[0].geometry.coordinates)>200)return null;
   offsets.push(total);
   return {line,offsets};
@@ -47,7 +48,9 @@ function routeModel(features:any[], stops:any[]) {
 export function planStopTransition(input:any) {
   const {gps,previousGps,mapVersion,existingState}=input;
   const features=mapVersion?.map_data?.features||[],stops=buildOperationalSequence(features);
-  if(stops.length!==5||stops.some((s:any,i:number)=>String(s.properties.stopNumber)!==String(i+1)))throw Error('Published route requires exactly five numbered operational stops');
+  const terminal=input.terminal===true;
+  const following=(n:number)=>terminal&&n===stops.length?null:n%stops.length+1;
+  if((terminal?stops.length<2:stops.length!==5)||stops.some((s:any,i:number)=>String(s.properties.stopNumber)!==String(i+1)))throw Error('Published route requires exactly five numbered operational stops');
   const time=Date.parse(gps.source_recorded_at),point=[gps.longitude,gps.latitude];
   const prior=existingState?.operational_state;
   const sameContext=prior?.mapVersion===mapVersion.id && prior?.sourceRun===gps.tracking_source_run_id;
@@ -70,7 +73,7 @@ export function planStopTransition(input:any) {
   let current=previous?.currentStop??null,next=previous?.nextStop??null,status='APPROACHING',outside=previous?.outside||0;
   let lastDeparted=previous?.lastDeparted??null,reset=false;
   // Bounded authoritative history of actual arrivals, never inferred skipped visits.
-  let completed:number[]=(previous?.completedStops||[]).filter((n:any)=>Number.isInteger(n)&&n>=1&&n<=5);
+  let completed:number[]=(previous?.completedStops||[]).filter((n:any)=>Number.isInteger(n)&&n>=1&&n<=stops.length);
   let originAway=previous?.originAway===true;
   let originInside=previous?.originInside||0;
   if(distances[0]>Math.max(radius(0)+50,positive(cfg.originRearmMetres,250)))originAway=true;
@@ -87,12 +90,12 @@ export function planStopTransition(input:any) {
   if(current!==null) {
     const exit=Math.max(radius(current-1)+20,Number(cfg.arrivalExitMetres)||130);
     outside=distances[current-1]>exit && !stationary && speed!==null?outside+1:0;
-    if(outside>=2) {lastDeparted=current;next=(current%stops.length)+1;current=null;outside=0;status='DEPARTED';}
+    if(outside>=2) {lastDeparted=current;next=following(current);current=null;outside=0;status='DEPARTED';}
   }
   if(current===null) {
     // Bootstrap/recovery at a real stop, never pick the geographically closest NEXT stop.
     const relevant=next===null?distances.findIndex((d:number,i:number)=>d<=radius(i)):next-1;
-    if(relevant>0&&distances[relevant]<=radius(relevant)+1e-6) {current=relevant+1;next=(current%stops.length)+1;outside=0;}
+    if(relevant>0&&distances[relevant]<=radius(relevant)+1e-6) {current=relevant+1;next=following(current);outside=0;}
   }
   // A later numbered stop can recover a skipped segment, after two consistent
   // fixes. Never go backwards or fabricate completion of skipped stops.
@@ -104,14 +107,14 @@ export function planStopTransition(input:any) {
     if(candidate>=0) {
       skipCandidate=candidate+1;
       skipInside=previous?.skipCandidate===skipCandidate && time-Date.parse(previous.timestamp)<=delayed*1000?(previous.skipInside||0)+1:1;
-      if(skipInside>=2){if(current!==null)lastDeparted=current;current=skipCandidate;next=current%5+1;outside=0;skipCandidate=null;skipInside=0;}
+      if(skipInside>=2){if(current!==null)lastDeparted=current;current=skipCandidate;next=following(current);outside=0;skipCandidate=null;skipInside=0;}
     }
   }
   if(current!==null && !completed.includes(current))completed=[...completed,current];
-  const route=routeModel(features,stops);
-  if(next===null&&route) {
+  const route=routeModel(features,stops,terminal);
+  if(next===null&&route&&current===null&&(!terminal||lastDeparted!==stops.length)) {
     let best=Infinity;
-    for(let i=0;i<stops.length;i++){const p=projection(point,route.line,route.offsets[i],route.offsets[i+1]);if(p.distance<best){best=p.distance;next=((i+1)%stops.length)+1;}}
+    for(let i=0;i<route.offsets.length-1;i++){const p=projection(point,route.line,route.offsets[i],route.offsets[i+1]);if(p.distance<best){best=p.distance;next=((i+1)%stops.length)+1;}}
   }
   if(current!==null)status=stationary?'PARKED':'ARRIVING';
   const sample={at:time,speed};

@@ -15,7 +15,7 @@ export function compute(c:any,fix:any,now=Date.now()):Outcome{
  // Never create a reset vote by re-receiving the same source timestamp.
  if(r.latest&&Date.parse(gps.source_recorded_at)<=Date.parse(r.latest.source_recorded_at))return {skipped:true,reason:'duplicate_or_older'};
  const prior=r.planner_state?.operational_state,same=prior?.mapVersion===c.mapVersion.id&&prior?.sourceRun===r.source_run;
- const result=planStopTransition({gps,previousGps:same?r.latest:null,mapVersion:c.mapVersion,existingState:r.planner_state,now});
+ const result=planStopTransition({gps,terminal:c.terminal===true,previousGps:same?r.latest:null,mapVersion:c.mapVersion,existingState:r.planner_state,now});
  if(result.skipped)return {skipped:true,reason:result.reason||'invalid'};
  const op=result.state.operational_state,fresh=now-Date.parse(gps.source_recorded_at)<=90000;
  // Project loss is not a recovered empty completion list. Only a guarded fresh origin return
