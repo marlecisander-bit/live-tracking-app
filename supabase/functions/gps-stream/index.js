@@ -25,10 +25,29 @@ async function channel(receive) {
   return {close,publish:payload=>{void bus.send({type:'broadcast',event:'fix',payload}).catch(()=>{});}};
 }
 const subscribe=createHub({env,channel,connect:()=>connection(postgres,env('SUPABASE_DB_URL'))});
-Deno.serve(req=>{
-  const key=req.headers.get('apikey');
+// Some gateways supply a different internal anon key from the public
+// project JWT. Let the project's auth gateway validate that legacy key.
+let legacy;
+async function authorized(key) {
+  if(!key) return false;
   const keys=Object.values(JSON.parse(env('SUPABASE_PUBLISHABLE_KEYS')||'{}'));
-  if(req.method!=='GET'||!key||!(key===env('SUPABASE_ANON_KEY')||keys.includes(key))) {
+  if(key===env('SUPABASE_ANON_KEY') || keys.includes(key) || (key===legacy?.key && Date.now()<legacy.expiry)) return true;
+  if(key.length>1024 || !key.startsWith('eyJ')) return false;
+  try {
+    const claims=JSON.parse(atob(key.split('.')[1].replaceAll('-','+').replaceAll('_','/')));
+    if(claims.role!=='anon' || claims.ref!==new URL(env('SUPABASE_URL')).hostname.split('.')[0]) return false;
+    const response=await fetch(env('SUPABASE_URL')+'/auth/v1/settings',{
+      headers:{apikey:key},redirect:'error',signal:AbortSignal.timeout(4000)
+    });
+    await response.body?.cancel();
+    if(!response.ok) return false;
+    legacy={key,expiry:Math.min(Number(claims.exp)*1000,Date.now()+60000)};
+    return true;
+  } catch {return false;}
+}
+Deno.serve(async req=>{
+  const key=req.headers.get('apikey');
+  if(req.method!=='GET'||!await authorized(key)) {
     return new Response(null,{status:403});
   }
   let release;
