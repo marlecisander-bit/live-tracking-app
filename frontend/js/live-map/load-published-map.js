@@ -360,6 +360,7 @@ function renderPublishedMap(data) {
     if (vanPosition) {
 
         selectBestRouteContextForVan();
+        if (vanMarker) moveVanMarkerSmoothly(vanPosition, true);
 
     }
 
