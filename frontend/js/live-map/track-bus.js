@@ -65,7 +65,23 @@ function getTrackerRecordedAt(data) {
    UPDATE VAN
 ============================================================ */
 
+// Scale the artwork around the 27px icon anchor, leaving Leaflet's transform intact.
+function sizeVanArtwork() {
+ const wrap = vanMarker?.getElement()?.querySelector('.van-marker-wrap');
+ if (wrap) wrap.style.transform = 'scale(' + Math.max(0.5, Math.min(1, (map.getZoom() - 9) / 6)) + ')';
+}
+
+// Keep the original GPS fix for tracking, arrival calculations and off-route travel.
+function vanDisplayPoint(position, feature) {
+ if (!feature) return position;
+ const nearest = turf.nearestPointOnLine(feature, turf.point([position.lng, position.lat]), {units:'kilometers'});
+ if (!(nearest.properties.dist <= 0.06)) return position;
+ const [lng, lat] = nearest.geometry.coordinates;
+ return L.latLng(lat, lng);
+}
+
 function moveVanMarkerSmoothly(targetPosition, snapImmediately) {
+ targetPosition = vanDisplayPoint(targetPosition, activeRouteFeature);
  var status=typeof getTouristInformation==='function'?getTouristInformation():null;
  if(status&&(status.gps!=='live'||!status.markerVisible||!['moving','approaching','departing'].includes(status.passengerState))){
    publicMarkerController?.stop();publicMarkerController=null;
@@ -187,6 +203,9 @@ function updateVanMarker(data, gpsSourceName) {
         );
 
 
+    const previousRoute = activeRouteFeature;
+    selectBestRouteContextForVan();
+
     if (
         !vanMarker
     ) {
@@ -211,6 +230,8 @@ function updateVanMarker(data, gpsSourceName) {
 
             )
             .addTo(map);
+        sizeVanArtwork();
+        map.on('zoomend', sizeVanArtwork);
         moveVanMarkerSmoothly(vanPosition, true);
 
     }
@@ -221,7 +242,7 @@ function updateVanMarker(data, gpsSourceName) {
 
         var markerAnimationDuration = moveVanMarkerSmoothly(
             vanPosition,
-            gpsSourceChanged
+            gpsSourceChanged || previousRoute !== activeRouteFeature
         );
 
 
@@ -261,7 +282,6 @@ function updateVanMarker(data, gpsSourceName) {
     }
 
 
-    selectBestRouteContextForVan();
 
 
     updateGPSStatus();
